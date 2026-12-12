@@ -72,13 +72,13 @@ RUN apk add --no-cache aws-cli kubectl kustomize helm github-cli \
 
 # Browser checks of live sites (screenshots, axe): system Chromium driven by
 # playwright-core, which downloads no browser of its own.
-RUN apk add --no-cache chromium \
+RUN apk add --no-cache chromium xvfb x11vnc openbox xdotool imagemagick font-noto font-noto-emoji ttf-freefont \
     && npm install -g playwright-core@1.56.1 @axe-core/playwright@4.10.2 \
     && npm cache clean --force
 
 COPY --from=builder /usr/local/go /usr/local/go
 COPY --from=builder /app/bin/ /usr/local/bin/
-COPY deploy/host deploy/self-deploy deploy/send-file deploy/react deploy/remind deploy/pin deploy/poll deploy/new-topic deploy/fetch-media deploy/ctx deploy/voice-say /usr/local/bin/
+COPY deploy/host deploy/self-deploy deploy/send-file deploy/react deploy/remind deploy/pin deploy/poll deploy/new-topic deploy/fetch-media deploy/ctx deploy/voice-say deploy/gui-browser /usr/local/bin/
 # Managed settings can't be overridden from the workspace or ~/.claude: this
 # is where the approval hook is wired in for good.
 COPY deploy/managed-settings.json /etc/claude-code/managed-settings.json

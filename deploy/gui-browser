@@ -1,0 +1,28 @@
+#!/bin/sh
+# gui-browser start|stop|status|shot <file> — a real (headed) Chromium on a
+# virtual screen, so sites that block headless browsers see an ordinary one.
+# Drive it with playwright-core: chromium.connectOverCDP('http://127.0.0.1:9222').
+# Watch it with any VNC client on the server's localhost:5900 (no password,
+# loopback only: tunnel it over SSH). The profile (cookies, logins) lives in
+# /state/browser and survives redeploys.
+set -eu
+D=:99
+case "${1:-status}" in
+start)
+  pgrep -x Xvfb >/dev/null || { Xvfb $D -screen 0 1440x900x24 >/dev/null 2>&1 & sleep 1; }
+  export DISPLAY=$D
+  pgrep -x openbox >/dev/null || { openbox >/dev/null 2>&1 & }
+  pgrep -x x11vnc >/dev/null || x11vnc -display $D -localhost -nopw -forever -shared -bg -quiet >/dev/null 2>&1
+  if ! curl -fs http://127.0.0.1:9222/json/version >/dev/null; then
+    mkdir -p /state/browser
+    nohup chromium-browser --no-sandbox --user-data-dir=/state/browser \
+      --remote-debugging-port=9222 --window-size=1440,900 --start-maximized \
+      --no-first-run --no-default-browser-check --lang=ru-RU about:blank >/dev/null 2>&1 &
+    for i in 1 2 3 4 5 6 7 8 9 10; do curl -fs http://127.0.0.1:9222/json/version >/dev/null && break; sleep 1; done
+  fi
+  echo "браузер запущен (CDP 9222, VNC 5900)" ;;
+stop) pkill -x chromium-browser || true; pkill -x chromium || true; pkill -x x11vnc || true; pkill -x openbox || true; pkill -x Xvfb || true; echo "остановлен" ;;
+shot) DISPLAY=$D import -window root "${2:?usage: gui-browser shot <file.png>}"; echo "$2" ;;
+status) curl -fs http://127.0.0.1:9222/json/version >/dev/null && echo "работает" || echo "не запущен" ;;
+*) echo "usage: gui-browser start|stop|status|shot <file>" >&2; exit 2 ;;
+esac

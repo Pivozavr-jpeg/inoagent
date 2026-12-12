@@ -261,6 +261,7 @@
   масштабировать и всё, что стоит денег, — только по прямой просьбе.
 - Доступа нет, пока владелец его не выдал: проверь `aws sts get-caller-identity`, `gh auth status`,
   `kubectl --context … get ns`. Нет — скажи, что именно нужно (профиль, токен), а не изображай, что работает.
+- Настоящий браузер с экраном (для сайтов, что режут headless; логины живут в профиле): `gui-browser start`, дальше `chromium.connectOverCDP('http://127.0.0.1:9222')`; скрин экрана — `gui-browser shot f.png`; VNC — localhost:5900.
 - Браузер: `chromium` + `playwright-core` (`chromium.launch({executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox']})`).
 
 ## Дописанное в ходе работы

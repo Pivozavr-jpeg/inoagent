@@ -106,7 +106,7 @@ func (c *AgentController) keyboard(quick []ent.QuickCommand) *telegram.ReplyKeyb
 	rows := [][]telegram.KeyboardButton{
 		{{Text: btnStatus}, {Text: btnLimits}},
 		{{Text: btnModel}, {Text: btnTasks}},
-		{{Text: btnCancel}, {Text: btnStop}},
+		{{Text: btnCancel}},
 	}
 	var row []telegram.KeyboardButton
 	for _, q := range quick {

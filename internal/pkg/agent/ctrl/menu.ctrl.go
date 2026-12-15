@@ -174,7 +174,7 @@ func (c *AgentController) HandleCallback(ctx context.Context, q *telegram.Callba
 	case menuPrefix + "limits":
 		c.msg.Reply(ctx, &m, c.limits(ctx))
 	case menuPrefix + "status":
-		c.msg.Reply(ctx, &m, c.status(key))
+		c.msg.Reply(ctx, &m, c.statusReply(key))
 	case menuPrefix + "cancel":
 		answer = c.cancel(ctx, &m)
 	case menuPrefix + "stop":

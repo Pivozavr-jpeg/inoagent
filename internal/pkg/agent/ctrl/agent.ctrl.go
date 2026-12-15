@@ -89,6 +89,10 @@ func (c *AgentController) HandleMessage(ctx context.Context, m *telegram.Message
 			c.msg.Reply(ctx, m, progressText(p))
 			return
 		}
+		if isBareStatus(text) {
+			c.msg.Reply(ctx, m, c.status(ent.KeyOf(m)))
+			return
+		}
 	}
 	switch {
 	case text == "" && !m.HasAttachment():
@@ -237,7 +241,7 @@ func (c *AgentController) command(ctx context.Context, m *telegram.Message, text
 	case "/model":
 		c.model(ctx, m, strings.Fields(text)[1:])
 	case "/status":
-		c.msg.Reply(ctx, m, c.status(key))
+		c.msg.Reply(ctx, m, c.statusReply(key))
 	case "/tasks":
 		c.sendTasks(ctx, m)
 	case "/menu":

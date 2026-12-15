@@ -44,3 +44,21 @@ func progressText(p ent.Progress) string {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// isBareStatus is the single word "статус" (or status): the same as /status.
+func isBareStatus(text string) bool {
+	switch strings.ToLower(strings.Trim(strings.TrimSpace(text), "?!.")) {
+	case "статус", "status":
+		return true
+	}
+	return false
+}
+
+// statusReply is the answer to /status, the status button and the word
+// "статус": what the run is doing if busy, else the general status.
+func (c *AgentController) statusReply(key ent.TopicKey) string {
+	if p := c.svc.Progress(key); p.Busy {
+		return progressText(p)
+	}
+	return c.status(key)
+}

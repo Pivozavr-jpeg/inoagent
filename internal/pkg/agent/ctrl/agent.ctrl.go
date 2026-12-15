@@ -41,6 +41,7 @@ func (c *AgentController) log() *slog.Logger { return c.logger }
 // appended to them in Telegram's menu (see WatchCommands).
 var Commands = []telegram.BotCommand{
 	{Command: "menu", Description: "показать кнопки рядом со скрепкой"},
+	{Command: "hide", Description: "убрать кнопки из чата"},
 	{Command: "limits", Description: "лимиты подписки: 5 часов и неделя"},
 	{Command: "status", Description: "жив ли агент и что сейчас делает"},
 	{Command: "cancel", Description: "отменить, что делаю или жду в очереди"},
@@ -183,6 +184,7 @@ const helpText = `Я **Иноагент**: сисадмин этого серв�
 На сервере у меня root: могу смотреть, чинить, ставить и перезапускать.
 
 /menu — кнопки рядом со скрепкой: лимиты, статус, быстрые команды
+/hide — убрать эти кнопки
 /limits — сколько осталось от подписки (5 часов и неделя)
 /status — жив ли я и что делаю
 /stop — остановить задачу в этой теме (или кнопка ⏹ под ответом)
@@ -246,6 +248,8 @@ func (c *AgentController) command(ctx context.Context, m *telegram.Message, text
 		c.sendTasks(ctx, m)
 	case "/menu":
 		c.sendMenu(ctx, m)
+	case "/hide":
+		_, _ = c.msg.SendKeyboard(ctx, m, "Кнопки убрал. Вернуть — /menu.", &telegram.ReplyKeyboardRemove{RemoveKeyboard: true})
 	case "/limits":
 		c.msg.Reply(ctx, m, c.limits(ctx))
 	default:

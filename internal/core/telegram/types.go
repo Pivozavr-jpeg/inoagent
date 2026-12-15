@@ -167,6 +167,11 @@ type ReplyKeyboardMarkup struct {
 	ResizeKeyboard bool               `json:"resize_keyboard,omitempty"`
 }
 
+// ReplyKeyboardRemove takes the button keyboard away.
+type ReplyKeyboardRemove struct {
+	RemoveKeyboard bool `json:"remove_keyboard"`
+}
+
 type KeyboardButton struct {
 	Text string `json:"text"`
 }

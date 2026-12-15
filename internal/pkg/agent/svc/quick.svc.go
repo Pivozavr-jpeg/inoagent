@@ -108,7 +108,7 @@ func (s *AgentService) reloadQuick() ([]ent.QuickCommand, bool) {
 // Builtin names can't be taken by a quick command.
 func Builtin(name string) bool {
 	switch name {
-	case "start", "help", "menu", "limits", "status", "stop", "reset", "id":
+	case "start", "help", "menu", "hide", "limits", "status", "stop", "reset", "id":
 		return true
 	}
 	return false

@@ -44,8 +44,9 @@ func (m *Messenger) SendHTML(ctx context.Context, to *telegram.Message, htmlText
 	return m.send(ctx, to, p, htmlText)
 }
 
-// SendKeyboard sends a message that also sets the chat's button keyboard.
-func (m *Messenger) SendKeyboard(ctx context.Context, to *telegram.Message, htmlText string, kb *telegram.ReplyKeyboardMarkup) (telegram.Message, error) {
+// SendKeyboard sends a message that also sets the chat's button keyboard
+// (a *ReplyKeyboardMarkup) or removes it (a *ReplyKeyboardRemove).
+func (m *Messenger) SendKeyboard(ctx context.Context, to *telegram.Message, htmlText string, kb any) (telegram.Message, error) {
 	p := telegram.SendMessageParams{
 		ChatID:          to.Chat.ID,
 		MessageThreadID: to.Thread(),

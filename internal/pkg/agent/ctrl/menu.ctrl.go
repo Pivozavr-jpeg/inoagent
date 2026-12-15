@@ -19,15 +19,18 @@ import (
 // Callback data of the menu's buttons: "m:<action>" for the fixed ones,
 // "q:<command>" for quick commands.
 const (
-	menuPrefix   = "m:"
-	quickPrefix  = "q:"
-	resumePrefix = "rs:"
+	menuPrefix    = "m:"
+	quickPrefix   = "q:"
+	resumePrefix  = "rs:"
+	modelPrefix   = "md:"
+	delTaskPrefix = "dt:"
 )
 
 // OwnsCallback tells the router which button presses are ours.
 func OwnsCallback(data string) bool {
 	return strings.HasPrefix(data, menuPrefix) || strings.HasPrefix(data, quickPrefix) ||
-		strings.HasPrefix(data, resumePrefix) || strings.HasPrefix(data, "pl:")
+		strings.HasPrefix(data, resumePrefix) ||
+		strings.HasPrefix(data, modelPrefix) || strings.HasPrefix(data, delTaskPrefix) || strings.HasPrefix(data, "pl:")
 }
 
 // WatchCommands keeps Telegram's "/" menu in step with the quick commands
@@ -63,6 +66,8 @@ const (
 	btnStatus = "ℹ️ Статус"
 	btnStop   = "⏹ Стоп"
 	btnReset  = "🔄 Новый разговор"
+	btnModel  = "🧠 Модель"
+	btnTasks  = "⏰ Задачи"
 	quickMark = "⚡ "
 )
 
@@ -99,7 +104,9 @@ func (c *AgentController) keyboardChanged(kb *telegram.ReplyKeyboardMarkup) bool
 // quick command, two to a row.
 func (c *AgentController) keyboard(quick []ent.QuickCommand) *telegram.ReplyKeyboardMarkup {
 	rows := [][]telegram.KeyboardButton{
-		{{Text: btnLimits}, {Text: btnCancel}},
+		{{Text: btnStatus}, {Text: btnLimits}},
+		{{Text: btnModel}, {Text: btnTasks}},
+		{{Text: btnCancel}, {Text: btnStop}},
 	}
 	var row []telegram.KeyboardButton
 	for _, q := range quick {
@@ -127,6 +134,10 @@ func (c *AgentController) buttonCommand(text string) (string, bool) {
 		return "/stop", true
 	case btnReset:
 		return "/reset", true
+	case btnModel:
+		return "/model", true
+	case btnTasks:
+		return "/tasks", true
 	}
 	for _, q := range c.svc.QuickCommands() {
 		// The plain ⚡ form is what buttons looked like before icons.
@@ -177,6 +188,19 @@ func (c *AgentController) HandleCallback(ctx context.Context, q *telegram.Callba
 	case svc.PlanGo, svc.PlanEdit, svc.PlanNo:
 		answer = c.planAnswer(ctx, &m, q)
 	default:
+		if name, ok := strings.CutPrefix(q.Data, modelPrefix); ok {
+			answer = c.setModel(name)
+			c.msg.EditHTML(ctx, m, format.HTML(c.modelText()), c.modelButtons())
+			break
+		}
+		if id, ok := strings.CutPrefix(q.Data, delTaskPrefix); ok {
+			answer = "Такой задачи уже нет."
+			if c.svc.DeleteReminder(id) {
+				answer = "Удалил."
+			}
+			c.msg.EditHTML(ctx, m, format.HTML(c.tasksText(&m)), c.tasksButtons(&m))
+			break
+		}
 		if strings.HasPrefix(q.Data, resumePrefix) {
 			answer = c.resume(ctx, &m, key, strings.TrimPrefix(q.Data, resumePrefix))
 			break
@@ -325,13 +349,82 @@ func (c *AgentController) resume(ctx context.Context, m *telegram.Message, key e
 // models are the short names /model accepts.
 var models = map[string]string{"opus": "opus", "sonnet": "sonnet", "haiku": "haiku", "default": "", "по умолчанию": ""}
 
+func (c *AgentController) modelName() string {
+	if cur := c.svc.Model(); cur != "" {
+		return cur
+	}
+	return "по умолчанию"
+}
+
+func (c *AgentController) modelText() string {
+	return "Отвечает модель: **" + c.modelName() + "**.\nВыбор действует на все темы."
+}
+
+func (c *AgentController) modelButtons() *telegram.InlineKeyboardMarkup {
+	mark := func(label, val string) telegram.InlineKeyboardButton {
+		if c.svc.Model() == val {
+			label = "✅ " + label
+		}
+		return telegram.InlineKeyboardButton{Text: label, CallbackData: modelPrefix + orDefaultName(val)}
+	}
+	return &telegram.InlineKeyboardMarkup{InlineKeyboard: [][]telegram.InlineKeyboardButton{
+		{mark("Opus", "opus"), mark("Sonnet", "sonnet"), mark("Haiku", "haiku")},
+		{mark("По умолчанию", "")},
+	}}
+}
+
+func orDefaultName(val string) string {
+	if val == "" {
+		return "default"
+	}
+	return val
+}
+
+// setModel switches the model and returns the toast for the button.
+func (c *AgentController) setModel(name string) string {
+	val, ok := models[name]
+	if !ok {
+		return "Не знаю такую модель."
+	}
+	if err := c.svc.SetModel(val); err != nil {
+		return "Не смог сохранить."
+	}
+	return "Теперь: " + c.modelName()
+}
+
+// sendTasks shows what is scheduled in the topic, with a delete button each.
+func (c *AgentController) sendTasks(ctx context.Context, m *telegram.Message) {
+	_, _ = c.msg.SendHTML(ctx, m, format.HTML(c.tasksText(m)), c.tasksButtons(m))
+}
+
+func (c *AgentController) tasksText(m *telegram.Message) string {
+	list := c.svc.Reminders(m.Chat.ID, m.Thread())
+	if len(list) == 0 {
+		return "В этой теме ничего не запланировано.\nПопроси: «напомни завтра в 10», «присылай дайджест каждое утро»."
+	}
+	var b strings.Builder
+	b.WriteString("**Запланировано в теме**\n")
+	for i, r := range list {
+		kind := map[string]string{ent.ModeRemind: "⏰", ent.ModeSay: "✉️", ent.ModeRun: "🤖"}[r.Mode]
+		fmt.Fprintf(&b, "\n%d. %s %s — %s", i+1, kind, r.At.Format("02.01 15:04"), truncateRunes(r.Text, 80))
+		if r.Every != "" {
+			b.WriteString(" (каждые " + r.Every + ")")
+		}
+	}
+	return b.String()
+}
+
+func (c *AgentController) tasksButtons(m *telegram.Message) *telegram.InlineKeyboardMarkup {
+	var rows [][]telegram.InlineKeyboardButton
+	for i, r := range c.svc.Reminders(m.Chat.ID, m.Thread()) {
+		rows = append(rows, []telegram.InlineKeyboardButton{{Text: fmt.Sprintf("🗑 %d. %s", i+1, truncateRunes(r.Text, 30)), CallbackData: delTaskPrefix + r.ID}})
+	}
+	return &telegram.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
 func (c *AgentController) model(ctx context.Context, m *telegram.Message, args []string) {
 	if len(args) == 0 {
-		cur := c.svc.Model()
-		if cur == "" {
-			cur = "по умолчанию"
-		}
-		c.msg.Reply(ctx, m, "Отвечает модель: **"+cur+"**.\nПоменять: `/model opus`, `/model sonnet`, `/model haiku` или `/model default`. Действует на все темы.")
+		_, _ = c.msg.SendHTML(ctx, m, format.HTML(c.modelText()), c.modelButtons())
 		return
 	}
 	name := strings.ToLower(strings.Join(args, " "))
@@ -347,8 +440,5 @@ func (c *AgentController) model(ctx context.Context, m *telegram.Message, args [
 		c.msg.Reply(ctx, m, "Не смог сохранить: "+err.Error())
 		return
 	}
-	if val == "" {
-		val = "по умолчанию"
-	}
-	c.msg.Reply(ctx, m, "Теперь отвечает: **"+val+"**.")
+	c.msg.Reply(ctx, m, "Теперь отвечает: **"+c.modelName()+"**.")
 }

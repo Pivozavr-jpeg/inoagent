@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -158,4 +159,30 @@ func (s *AgentService) deferForLimit(ctx context.Context, m *telegram.Message, t
 		return
 	}
 	s.msg.Reply(ctx, m, "🛑 Лимит кончился. Выполню сам после сброса, около "+at.Local().Format("15:04 02.01")+".")
+}
+
+// Reminders lists what is scheduled in a topic, soonest first.
+func (s *AgentService) Reminders(chat int64, thread int) []ent.Reminder {
+	files, _ := filepath.Glob(filepath.Join(s.cfg.StateDir, remindersDir, "*.json"))
+	var list []ent.Reminder
+	for _, path := range files {
+		var r ent.Reminder
+		data, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(data, &r) != nil {
+			continue
+		}
+		if r.Chat == chat && r.Thread == thread {
+			list = append(list, r)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].At.Before(list[j].At) })
+	return list
+}
+
+// DeleteReminder removes one scheduled item; false if it is already gone.
+func (s *AgentService) DeleteReminder(id string) bool {
+	if id == "" || strings.ContainsAny(id, `/\.`) {
+		return false
+	}
+	return os.Remove(filepath.Join(s.cfg.StateDir, remindersDir, id+".json")) == nil
 }

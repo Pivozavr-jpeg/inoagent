@@ -52,6 +52,7 @@ var Commands = []telegram.BotCommand{
 	{Command: "plan", Description: "сначала план, потом по кнопке выполню"},
 	{Command: "resume", Description: "вернуться к прошлому разговору в теме"},
 	{Command: "model", Description: "какая модель отвечает (opus, sonnet, haiku)"},
+	{Command: "tasks", Description: "напоминалки и задачи по расписанию"},
 	{Command: "id", Description: "id чата, темы и твой"},
 	{Command: "help", Description: "что я умею"},
 }
@@ -187,7 +188,8 @@ const helpText = `Я **Иноагент**: сисадмин этого серв�
 /context — насколько разросся разговор
 /plan задача — сначала план, выполню по кнопке
 /resume — вернуться к одному из прошлых разговоров в теме
-/model — модель (opus, sonnet, haiku, default)
+/model — выбрать модель кнопками (opus, sonnet, haiku)
+/tasks — напоминалки и задачи по расписанию (можно удалить кнопкой)
 /id — id чата, темы и твой
 
 Попроси «сделай быструю команду …» — появится своя /команда и кнопка в /menu.
@@ -236,6 +238,8 @@ func (c *AgentController) command(ctx context.Context, m *telegram.Message, text
 		c.model(ctx, m, strings.Fields(text)[1:])
 	case "/status":
 		c.msg.Reply(ctx, m, c.status(key))
+	case "/tasks":
+		c.sendTasks(ctx, m)
 	case "/menu":
 		c.sendMenu(ctx, m)
 	case "/limits":

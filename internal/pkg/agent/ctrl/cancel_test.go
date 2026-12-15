@@ -38,7 +38,7 @@ func TestCancelNote(t *testing.T) {
 	}
 }
 
-func TestKeyboardHasCancelNotStatus(t *testing.T) {
+func TestKeyboardButtons(t *testing.T) {
 	c := &AgentController{}
 	kb := c.keyboard(nil)
 	var texts []string
@@ -48,14 +48,14 @@ func TestKeyboardHasCancelNotStatus(t *testing.T) {
 		}
 	}
 	got := strings.Join(texts, "|")
-	if !strings.Contains(got, btnCancel) || strings.Contains(got, btnStatus) {
+	if !strings.Contains(got, btnCancel) || !strings.Contains(got, btnStatus) || !strings.Contains(got, btnModel) || !strings.Contains(got, btnTasks) {
 		t.Errorf("keyboard = %s", got)
 	}
 	if cmd, ok := c.buttonCommand(btnCancel); !ok || cmd != "/cancel" {
 		t.Errorf("cancel button maps to %q, %v", cmd, ok)
 	}
 	if cmd, ok := c.buttonCommand(btnStatus); !ok || cmd != "/status" {
-		t.Error("old status button must still work")
+		t.Error("status button")
 	}
 }
 

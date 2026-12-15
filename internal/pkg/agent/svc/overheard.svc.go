@@ -1,6 +1,7 @@
 package svc
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -25,16 +26,29 @@ type overheard struct {
 
 // Overhear remembers a message that was not addressed to the agent.
 func (s *AgentService) Overhear(m *telegram.Message, text string) {
-	if text == "" && m.HasAttachment() {
-		text = "(вложение)"
+	if m.From == nil {
+		return
 	}
-	if text == "" || m.From == nil {
+	// Files and photos sent ahead of the request that mentions them are
+	// downloaded now, so the agent gets their paths with that request.
+	if m.HasAttachment() {
+		ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
+		files := s.describeAttachments(ctx, m)
+		cancel()
+		if files == "" {
+			files = "(вложение)"
+		}
+		text = strings.TrimSpace(truncate(text, 500) + "\n" + files)
+	} else {
+		text = truncate(text, 500)
+	}
+	if text == "" {
 		return
 	}
 	key := ent.KeyOf(m)
 	s.heardMu.Lock()
 	defer s.heardMu.Unlock()
-	list := append(s.heard[key], overheard{at: time.Now(), who: m.From.DisplayName(), text: truncate(text, 500)})
+	list := append(s.heard[key], overheard{at: time.Now(), who: m.From.DisplayName(), text: text})
 	if len(list) > maxOverheard {
 		list = list[len(list)-maxOverheard:]
 	}

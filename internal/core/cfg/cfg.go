@@ -90,7 +90,7 @@ func Inst() *Config {
 			DailyLimit:      int(getEnvInt64("INOAGENT_DAILY_LIMIT", 0)),
 			SessionIdle:     getEnvDuration("INOAGENT_SESSION_IDLE", 24*time.Hour),
 			ApprovalTimeout: getEnvDuration("INOAGENT_APPROVAL_TIMEOUT", 10*time.Minute),
-			RunTimeout:      getEnvDuration("INOAGENT_RUN_TIMEOUT", 30*time.Minute),
+			RunTimeout:      getEnvDuration("INOAGENT_RUN_TIMEOUT", 5*time.Hour),
 			Debounce:        getEnvDuration("INOAGENT_DEBOUNCE", 3*time.Second),
 			CompactAt:       int(getEnvInt64("INOAGENT_COMPACT_AT", 80000)),
 

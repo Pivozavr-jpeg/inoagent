@@ -48,7 +48,7 @@ inoagent_approval_timeout: 10m
 inoagent_max_concurrent: 2
 inoagent_daily_limit: 0
 inoagent_session_idle: 24h
-inoagent_run_timeout: 30m
+inoagent_run_timeout: 5h
 # Empty: Claude Code's default for the subscription.
 inoagent_model: ""
 

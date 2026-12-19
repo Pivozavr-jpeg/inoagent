@@ -161,6 +161,59 @@ func (s *AgentService) deferForLimit(ctx context.Context, m *telegram.Message, t
 	s.msg.Reply(ctx, m, "🛑 Лимит кончился. Выполню сам после сброса, около "+at.Local().Format("15:04 02.01")+".")
 }
 
+const (
+	retryMax   = 3
+	retryDelay = 10 * time.Minute
+	retryNote  = "(автоповтор %d/%d: в прошлом запуске фоновые агенты оборвались, не закончив: %s. Сделай эту работу заново в ЭТОМ запуске, не в фоне: агентов запускай без run_in_background и жди их ответ, результат пиши в файл по частям. Исходная просьба ниже.)\n"
+)
+
+// retryOrphans re-queues a request whose background agents died with the run:
+// it runs again a few minutes later (after other tasks), at most retryMax
+// times, so nobody finds "the agent broke off" in the morning.
+func (s *AgentService) retryOrphans(ctx context.Context, m *telegram.Message, text, attached string, orphans []string) {
+	n := 1
+	body := text
+	if strings.HasPrefix(body, "(автоповтор ") {
+		var done, max int
+		if _, err := fmt.Sscanf(body, "(автоповтор %d/%d", &done, &max); err == nil {
+			n = done + 1
+		}
+		if i := strings.Index(body, "Исходная просьба ниже.)\n"); i >= 0 {
+			body = body[i+len("Исходная просьба ниже.)\n"):]
+		}
+	}
+	if n > retryMax {
+		s.msg.Reply(ctx, m, "⚠️ Фоновые агенты оборвались и после трёх повторов. Работу не закончил, напиши — разберу по частям.")
+		return
+	}
+	if attached != "" {
+		body += "\n" + attached
+	}
+	at := time.Now().Add(retryDelay)
+	r := ent.Reminder{
+		ID:       randID(),
+		Chat:     m.Chat.ID,
+		Thread:   m.Thread(),
+		UserID:   m.From.ID,
+		Username: m.From.Username,
+		Name:     m.From.FirstName,
+		At:       at,
+		Text:     fmt.Sprintf(retryNote, n, retryMax, strings.Join(orphans, "; ")) + body,
+		Mode:     ent.ModeRun,
+	}
+	dir := filepath.Join(s.cfg.StateDir, remindersDir)
+	_ = os.MkdirAll(dir, 0o777)
+	out, err := json.Marshal(r)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, r.ID+".json"), out, 0o666)
+	}
+	if err != nil {
+		s.log.Error("retry orphans", "err", err)
+		return
+	}
+	s.msg.Reply(ctx, m, fmt.Sprintf("🔁 Часть фоновой работы оборвалась. Перезапущу сама в %s (попытка %d из %d).", at.Local().Format("15:04"), n, retryMax))
+}
+
 // Reminders lists what is scheduled in a topic, soonest first.
 func (s *AgentService) Reminders(chat int64, thread int) []ent.Reminder {
 	files, _ := filepath.Glob(filepath.Join(s.cfg.StateDir, remindersDir, "*.json"))

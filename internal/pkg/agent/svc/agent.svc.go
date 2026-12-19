@@ -350,6 +350,10 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		}
 	}
 
+	if len(res.Orphans) > 0 && runCtx.Err() == nil {
+		s.retryOrphans(ctx, m, j.Text, attached, res.Orphans)
+	}
+
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, claude.ErrStalled):
 		if res.SessionID != "" {

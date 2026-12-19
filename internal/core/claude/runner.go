@@ -6,6 +6,7 @@ package claude
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -80,6 +81,9 @@ type Result struct {
 	// ContextTokens is how much the conversation holds after the run: the
 	// prompt size of its last model call (0 if unknown).
 	ContextTokens int
+	// Orphans describes background agents that were started but never
+	// reported back: they die with the run, so their work is lost.
+	Orphans []string
 }
 
 // ErrNoResult means the CLI exited without its final "result" line — a crash,
@@ -116,6 +120,7 @@ type streamLine struct {
 			Type  string          `json:"type"`
 			Text  string          `json:"text"`
 			Name  string          `json:"name"`
+			ID    string          `json:"id"`
 			Input json.RawMessage `json:"input"`
 		} `json:"content"`
 	} `json:"message"`
@@ -239,6 +244,8 @@ func (r *Runner) Run(ctx context.Context, prompt, sessionID string, extraEnv []s
 
 	var res Result
 	var gotResult bool
+	pending := map[string]string{} // background agent: tool_use id -> description
+	var order []string
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for sc.Scan() {
@@ -249,6 +256,13 @@ func (r *Runner) Run(ctx context.Context, prompt, sessionID string, extraEnv []s
 		}
 		if l.SessionID != "" {
 			res.SessionID = l.SessionID
+		}
+		if len(pending) > 0 && l.Type == "user" && bytes.Contains(sc.Bytes(), []byte("task-notification")) {
+			for id := range pending {
+				if bytes.Contains(sc.Bytes(), []byte(id)) {
+					delete(pending, id)
+				}
+			}
 		}
 		switch l.Type {
 		case "stream_event":
@@ -272,6 +286,10 @@ func (r *Runner) Run(ctx context.Context, prompt, sessionID string, extraEnv []s
 			for _, c := range l.Message.Content {
 				switch {
 				case c.Type == "tool_use":
+					if id, desc, ok := backgroundAgent(c.Name, c.ID, c.Input); ok && l.ParentToolUseID == nil {
+						pending[id] = desc
+						order = append(order, id)
+					}
 					onEvent(Event{Tool: c.Name, Summary: summarize(c.Name, c.Input)})
 				case c.Type == "text" && strings.TrimSpace(c.Text) != "":
 					onEvent(Event{Text: strings.TrimSpace(c.Text)})
@@ -293,6 +311,11 @@ func (r *Runner) Run(ctx context.Context, prompt, sessionID string, extraEnv []s
 		}
 	}
 	waitErr := cmd.Wait()
+	for _, id := range order {
+		if d, ok := pending[id]; ok {
+			res.Orphans = append(res.Orphans, d)
+		}
+	}
 	res.Duration = time.Since(start)
 
 	if parent.Err() != nil {
@@ -309,6 +332,21 @@ func (r *Runner) Run(ctx context.Context, prompt, sessionID string, extraEnv []s
 		return res, fmt.Errorf("%w: %s", ErrNoResult, msg)
 	}
 	return res, nil
+}
+
+// backgroundAgent recognises a sub-agent started with run_in_background.
+func backgroundAgent(tool, id string, input json.RawMessage) (string, string, bool) {
+	if (tool != "Agent" && tool != "Task") || id == "" {
+		return "", "", false
+	}
+	var in struct {
+		Background  bool   `json:"run_in_background"`
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(input, &in) != nil || !in.Background {
+		return "", "", false
+	}
+	return id, in.Description, true
 }
 
 // summarize is the one line shown per tool call, e.g. "docker ps" for Bash.

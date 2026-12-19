@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/inoagent-hook",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   },
   "permissions": {

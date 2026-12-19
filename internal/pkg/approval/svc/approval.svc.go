@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"app/internal/core/cfg"
+	"app/internal/core/claude"
 	"app/internal/core/hookapi"
 	"app/internal/core/messenger"
 	"app/internal/core/telegram"
@@ -23,6 +24,8 @@ import (
 // post its buttons in the same topic. The agent module implements it.
 type Runs interface {
 	LookupRun(runID string) (*telegram.Message, bool)
+	// SavedLimits is the subscription windows as of the last run.
+	SavedLimits() []claude.Limit
 }
 
 // Members tells whether a Telegram user is in the agent's group: any member
@@ -41,6 +44,8 @@ type ApprovalService struct {
 	log     *slog.Logger
 
 	pending sync.Map // approval id → chan ent.Verdict
+
+	agents agentGuard
 }
 
 func NewApprovalService(c *cfg.Config, runs Runs, members Members, m *messenger.Messenger, log *slog.Logger) *ApprovalService {
@@ -52,6 +57,13 @@ func NewApprovalService(c *cfg.Config, runs Runs, members Members, m *messenger.
 func (s *ApprovalService) Decide(ctx context.Context, req hookapi.Request) hookapi.Reply {
 	var in hookapi.Input
 	_ = json.Unmarshal(req.Input, &in)
+	if in.Event == "PostToolUse" {
+		s.agents.done(req.RunID, in.ToolName)
+		return hookapi.Allow("")
+	}
+	if reason := s.agents.start(req.RunID, in, s.runs.SavedLimits()); reason != "" {
+		return hookapi.Deny(reason)
+	}
 	origin, ok := s.runs.LookupRun(req.RunID)
 	if !ok {
 		return hookapi.Deny("неизвестный запуск")

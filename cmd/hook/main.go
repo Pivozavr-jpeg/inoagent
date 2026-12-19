@@ -26,7 +26,13 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "inoagent hook: read stdin:", err)
 		return 2
 	}
+	var ev hookapi.Input
+	_ = json.Unmarshal(in, &ev)
+	post := ev.Event == "PostToolUse"
 	runID := os.Getenv(hookapi.EnvRunID)
+	if runID == "" && post {
+		return 0
+	}
 	if runID == "" {
 		// claude started by hand inside the container (say, `claude
 		// setup-token`), not by the server: nobody could approve anything,
@@ -50,6 +56,10 @@ func run() int {
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&reply) != nil {
 		fmt.Fprintln(os.Stderr, "inoagent: сервер ответил ошибкой, действие заблокировано")
 		return 2
+	}
+	if post {
+		// PostToolUse only informs the server; nothing to answer.
+		return 0
 	}
 	_ = hookapi.Emit(os.Stdout, reply)
 	return 0

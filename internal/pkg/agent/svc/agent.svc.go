@@ -89,6 +89,9 @@ func (s *AgentService) LookupRun(runID string) (*telegram.Message, bool) {
 	return v.(*telegram.Message), true
 }
 
+// SavedLimits is the subscription windows as of the last run.
+func (s *AgentService) SavedLimits() []claude.Limit { return s.repo.Limits() }
+
 func (s *AgentService) topicFor(key ent.TopicKey) *topic {
 	s.mu.Lock()
 	defer s.mu.Unlock()

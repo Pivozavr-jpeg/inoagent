@@ -27,6 +27,8 @@ type Request struct {
 
 // Input is the part of Claude Code's PreToolUse payload the server reads.
 type Input struct {
+	Event     string          `json:"hook_event_name"`
+	AgentID   string          `json:"agent_id"` // set when the call comes from inside a subagent
 	ToolName  string          `json:"tool_name"`
 	ToolInput json.RawMessage `json:"tool_input"`
 }

@@ -1,6 +1,7 @@
 package ctrl
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -67,7 +68,23 @@ func isBareStatus(text string) bool {
 // "статус": what the run is doing if busy, else the general status.
 func (c *AgentController) statusReply(key ent.TopicKey) string {
 	if p := c.svc.Progress(key); p.Busy {
-		return progressText(p)
+		return c.progressReply(context.Background(), p)
 	}
 	return c.status(key)
+}
+
+// progressReply is the answer to "how is it going": a plain-words summary of
+// the recent steps, with the numbers; the raw step if the model is unavailable.
+func (c *AgentController) progressReply(ctx context.Context, p ent.Progress) string {
+	why := c.svc.Explain(ctx, p)
+	if why == "" {
+		return progressText(p)
+	}
+	var b strings.Builder
+	b.WriteString(why)
+	fmt.Fprintf(&b, "\n\nВ работе %s, шагов: %d.", p.Elapsed.Round(time.Second), p.Steps)
+	if p.Queued > 0 {
+		fmt.Fprintf(&b, " В очереди ещё: %d.", p.Queued)
+	}
+	return b.String()
 }

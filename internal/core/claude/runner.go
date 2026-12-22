@@ -415,3 +415,20 @@ func (r *Runner) Probe(ctx context.Context) ([]Limit, error) {
 	SortLimits(limits)
 	return limits, nil
 }
+
+// Brief asks the cheapest model one question, no tools, no project context,
+// and returns its plain-text answer.
+func (r *Runner) Brief(ctx context.Context, prompt string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, r.Bin, "-p", "--model", "haiku")
+	cmd.Dir = os.TempDir()
+	cmd.Env = r.Env
+	cmd.Stdin = strings.NewReader(prompt)
+	out, err := cmd.Output()
+	text := strings.TrimSpace(string(out))
+	if err == nil && text == "" {
+		err = errors.New("empty answer")
+	}
+	return text, err
+}

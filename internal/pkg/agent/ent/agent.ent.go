@@ -88,6 +88,7 @@ type Progress struct {
 	Summary string // ...and its one-line summary
 	Said    string // last thing the agent wrote on the way
 	Queued  int
+	Recent  []string // last steps and remarks, oldest first
 }
 
 // What a scheduled item does when it is due.

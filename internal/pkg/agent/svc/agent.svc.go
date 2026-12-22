@@ -58,6 +58,7 @@ type topic struct {
 	tool    string
 	summary string
 	said    string
+	recent  []string     // last steps and remarks of the run
 	feed    *claude.Feed // takes more messages into the running request; nil when none runs
 }
 
@@ -184,9 +185,41 @@ func (t *topic) note(ev claude.Event) {
 	if ev.Tool != "" {
 		t.steps++
 		t.tool, t.summary = ev.Tool, ev.Summary
+		t.addRecent("действие " + ev.Tool + ": " + ev.Summary)
 	} else {
 		t.said = ev.Text
+		t.addRecent("пометка: " + ev.Text)
 	}
+}
+
+const maxRecent = 25
+
+func (t *topic) addRecent(line string) {
+	if r := []rune(line); len(r) > 300 {
+		line = string(r[:300])
+	}
+	t.recent = append(t.recent, line)
+	if len(t.recent) > maxRecent {
+		t.recent = t.recent[len(t.recent)-maxRecent:]
+	}
+}
+
+// Explain tells in plain words what the running request is doing, from its
+// recent steps. Falls back to "" if the model could not be asked.
+func (s *AgentService) Explain(ctx context.Context, p ent.Progress) string {
+	if len(p.Recent) == 0 {
+		return ""
+	}
+	prompt := "Ты объясняешь владельцу бота, не программисту, что сейчас делает ИИ-помощник. " +
+		"Ниже — задача и последние шаги помощника (технические). Ответь по-русски, 2–3 коротких предложения простыми словами: " +
+		"над чем работает, что уже сделал, что делает сейчас. Без команд, путей, терминов и приветствий.\n\n" +
+		"Задача: " + p.Task + "\n\nПоследние шаги:\n" + strings.Join(p.Recent, "\n")
+	out, err := s.runner.Brief(ctx, prompt)
+	if err != nil {
+		s.log.Warn("explain progress", "err", err)
+		return ""
+	}
+	return out
 }
 
 // Progress tells how far the running request in the topic has got.
@@ -198,7 +231,7 @@ func (s *AgentService) Progress(key ent.TopicKey) ent.Progress {
 		return ent.Progress{Queued: len(t.jobs)}
 	}
 	return ent.Progress{Busy: true, Task: t.current, Elapsed: time.Since(t.started), Steps: t.steps,
-		Tool: t.tool, Summary: t.summary, Said: t.said, Queued: len(t.jobs)}
+		Tool: t.tool, Summary: t.summary, Said: t.said, Queued: len(t.jobs), Recent: append([]string(nil), t.recent...)}
 }
 
 func (s *AgentService) Reset(key ent.TopicKey) error { return s.repo.DropSession(key) }
@@ -258,6 +291,7 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 	defer cancel()
 	t.mu.Lock()
 	t.busy, t.cancel, t.current = true, cancel, j.Text
+	t.recent = nil
 	t.started, t.steps, t.tool, t.summary, t.said = time.Now(), 0, "", "", ""
 	t.mu.Unlock()
 	defer func() {

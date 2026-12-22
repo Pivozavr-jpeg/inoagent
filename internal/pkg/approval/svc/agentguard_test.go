@@ -3,6 +3,7 @@ package svc
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"app/internal/core/claude"
 	"app/internal/core/hookapi"
@@ -30,6 +31,13 @@ func TestAgentGuard(t *testing.T) {
 	if !strings.Contains(g.start("x", hookapi.Input{ToolName: "Task", AgentID: "a1"}, nil), "Субагентам") {
 		t.Fatal("nested refused")
 	}
+	old := slowdownOffUntil
+	defer func() { slowdownOffUntil = old }()
+	slowdownOffUntil = time.Now().Add(time.Hour)
+	if g.start("w", agent, []claude.Limit{{Window: "five_hour", Utilization: 99}}) != "" {
+		t.Fatal("threshold waived for now")
+	}
+	slowdownOffUntil = time.Now().Add(-time.Hour)
 	hot := []claude.Limit{{Window: "five_hour", Utilization: 61}}
 	if g.start("y", agent, hot) == "" {
 		t.Fatal("refused above threshold")

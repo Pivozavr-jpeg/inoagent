@@ -3,6 +3,7 @@ package svc
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"app/internal/core/claude"
 	"app/internal/core/hookapi"
@@ -15,6 +16,11 @@ const maxSubagents = 2
 
 // slowdownPercent is the 5-hour window usage from which new subagents are refused.
 const slowdownPercent = 60
+
+// slowdownOffUntil is when the temporary waiver of slowdownPercent ends
+// (Thursday 12:00 server time, +05): until then subagents, Opus included, run
+// whatever the 5-hour window says, so every topic keeps working.
+var slowdownOffUntil = time.Date(2026, 12, 24, 12, 0, 0, 0, time.FixedZone("+05", 5*3600))
 
 // agentGuard limits subagents: at most maxSubagents at a time per run, none
 // started by a subagent, none once the 5-hour window is past slowdownPercent.
@@ -35,6 +41,9 @@ func (g *agentGuard) start(runID string, in hookapi.Input, limits []claude.Limit
 		return "Субагентам нельзя запускать других субагентов. Делай сам, по порядку."
 	}
 	for _, l := range limits {
+		if time.Now().Before(slowdownOffUntil) {
+			break
+		}
 		if l.Window == "five_hour" && l.Utilization >= slowdownPercent {
 			return fmt.Sprintf("Лимит за 5 часов уже %.0f%% (порог %d%%): новых субагентов не запускай. "+
 				"Доделывай сам, коротко, или скажи человеку, что нужно подождать сброса.", l.Utilization, slowdownPercent)

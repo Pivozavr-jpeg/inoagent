@@ -62,6 +62,7 @@ type Config struct {
 	// topic its requests and the answers are shown in.
 	BridgeSocket string
 	BridgeThread int
+	AlertTopic   string // where stalls and failures of any topic are reported ("" = nowhere)
 	BridgeTopic  string // or the topic by name, once the bot has seen a message in it
 }
 
@@ -108,6 +109,7 @@ func Inst() *Config {
 			BridgeSocket: getEnv("INOAGENT_BRIDGE_SOCK", "/state/bridge.sock"),
 			BridgeThread: int(getEnvInt64("INOAGENT_BRIDGE_THREAD", 0)),
 			BridgeTopic:  getEnv("INOAGENT_BRIDGE_TOPIC", "Мост"),
+			AlertTopic:   getEnv("INOAGENT_ALERT_TOPIC", "Ошибки работы"),
 		}
 	})
 	return instance

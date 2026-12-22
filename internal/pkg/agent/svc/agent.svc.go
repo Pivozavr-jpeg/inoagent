@@ -33,6 +33,7 @@ type AgentService struct {
 	asr      *asr.Client
 	log      *slog.Logger
 	sem      chan struct{}
+	alertMu  sync.Mutex
 	mediaSem chan struct{} // link downloads running at once
 
 	ctx    context.Context // lifetime of the topic workers
@@ -382,6 +383,7 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 
 	if (err != nil || res.IsError) && runCtx.Err() == nil {
 		if until, ok := limitReset(res.Limits, time.Now()); ok {
+			s.Alert(ctx, m, j.Text, "⏸ Задача встала: кончился лимит. Продолжит сама после сброса, около "+until.Local().Format("15:04 02.01")+".")
 			s.deferForLimit(ctx, m, j.Text, attached, until)
 			return
 		}
@@ -400,8 +402,10 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		}
 		if !strings.HasPrefix(j.Text, continueNote) && s.Enqueue(ent.Job{Msg: m, Text: continueNote + j.Text + attachedNote(attached)}) {
 			s.msg.Reply(ctx, m, "⌛ Завис, перезапускаю и продолжаю.")
+			s.Alert(ctx, m, j.Text, "⌛ Задача зависла, перезапустил и продолжаю сам.")
 			return
 		}
+		s.Alert(ctx, m, j.Text, "🛑 Задача остановилась: не уложилась во время. Сама не продолжится, нужно написать в теме.")
 		s.msg.Reply(ctx, m, fmt.Sprintf("⌛ Не уложился в %s, остановил. Напиши, если продолжать.", s.cfg.RunTimeout))
 		return
 	case errors.Is(err, context.Canceled):
@@ -410,6 +414,7 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		}
 		return
 	case err != nil:
+		s.Alert(ctx, m, j.Text, "⚠️ Задача упала: Claude не ответил. Сама не продолжится.")
 		s.msg.Reply(ctx, m, "⚠️ Claude не ответил:\n```\n"+truncate(err.Error(), 1500)+"\n```")
 		return
 	}

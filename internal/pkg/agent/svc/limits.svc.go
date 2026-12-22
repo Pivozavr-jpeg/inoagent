@@ -35,6 +35,7 @@ var warnLevels = []float64{80, 95}
 func (s *AgentService) warnLimits(ctx context.Context, m *telegram.Message, limits []claude.Limit) {
 	for _, text := range limitWarnings(limits, s.repo.MarkWarned) {
 		s.msg.Reply(ctx, m, text)
+		s.Alert(ctx, m, "лимит подписки общий для всех тем", text)
 	}
 }
 

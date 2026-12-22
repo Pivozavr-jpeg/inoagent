@@ -40,3 +40,16 @@ func TestProgressText(t *testing.T) {
 		}
 	}
 }
+
+func TestIsShortQuestion(t *testing.T) {
+	for text, want := range map[string]bool{
+		"а что с картинками?": true,
+		"сделай отчёт":        false,
+		"":                    false,
+		"один два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать?": false,
+	} {
+		if got := isShortQuestion(text); got != want {
+			t.Errorf("isShortQuestion(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

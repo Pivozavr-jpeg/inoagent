@@ -95,6 +95,12 @@ func (c *AgentController) HandleMessage(ctx context.Context, m *telegram.Message
 			return
 		}
 	}
+	if isShortQuestion(text) && !isCancel(text) {
+		// Any other question while busy: show progress now, the question itself still goes to the queue.
+		if p := c.svc.Progress(ent.KeyOf(m)); p.Busy {
+			c.msg.Reply(ctx, m, progressText(p)+"\nТвой вопрос принял, отвечу, как освобожусь.")
+		}
+	}
 	switch {
 	case text == "" && !m.HasAttachment():
 		// Stickers, service messages: conversation, not requests.

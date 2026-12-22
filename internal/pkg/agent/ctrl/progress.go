@@ -20,6 +20,15 @@ func isStatusQuestion(text string) bool {
 	return n > 0 && n <= maxStatusWords && statusRe.MatchString(text)
 }
 
+const maxQuestionWords = 12
+
+// isShortQuestion is a brief message ending in "?": while the agent is busy it
+// gets the progress as a courtesy, even if it is not a status question.
+func isShortQuestion(text string) bool {
+	n := len(strings.Fields(text))
+	return n > 0 && n <= maxQuestionWords && strings.HasSuffix(strings.TrimSpace(text), "?")
+}
+
 func progressText(p ent.Progress) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Работаю над «%s» уже %s", truncateRunes(oneLine(p.Task), 80), p.Elapsed.Round(time.Second))

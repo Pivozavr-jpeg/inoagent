@@ -581,13 +581,13 @@ func randID() string {
 }
 
 // paused tells whether the topic is held back: while the file paused-wordpress
-// exists in the state dir, from 10:00 on every topic with "wordpress" in its
+// exists in the state dir, from 10:00 to 12:00 every topic with "wordpress" in its
 // name is silent once the 5-hour window is at 50% or more.
 func (s *AgentService) paused(topic string) bool {
 	if !strings.Contains(strings.ToLower(topic), "wordpress") {
 		return false
 	}
-	if time.Now().Before(wordpressFrom) {
+	if now := time.Now(); now.Before(wordpressFrom) || !now.Before(wordpressUntil) {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(s.cfg.StateDir, "paused-wordpress")); err != nil {
@@ -601,5 +601,8 @@ func (s *AgentService) paused(topic string) bool {
 	return false
 }
 
-// wordpressFrom is when the WordPress pause may start (Thursday 10:00, +05).
-var wordpressFrom = time.Date(2026, 12, 24, 10, 0, 0, 0, time.FixedZone("+05", 5*3600))
+// wordpressFrom and wordpressUntil bound the WordPress pause (Thursday 10:00 to 12:00, +05).
+var (
+	wordpressFrom  = time.Date(2026, 12, 24, 10, 0, 0, 0, time.FixedZone("+05", 5*3600))
+	wordpressUntil = time.Date(2026, 12, 24, 12, 0, 0, 0, time.FixedZone("+05", 5*3600))
+)

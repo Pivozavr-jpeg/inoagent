@@ -67,7 +67,7 @@ type topic struct {
 const queueDepth = 5
 
 func NewAgentService(ctx context.Context, c *cfg.Config, r repo.AgentRepository, m *messenger.Messenger, runner *claude.Runner, speech *asr.Client, log *slog.Logger) *AgentService {
-	return &AgentService{
+	svc := &AgentService{
 		asr:      speech,
 		cfg:      c,
 		repo:     r,
@@ -80,6 +80,8 @@ func NewAgentService(ctx context.Context, c *cfg.Config, r repo.AgentRepository,
 		topics:   map[ent.TopicKey]*topic{},
 		heard:    map[ent.TopicKey][]overheard{},
 	}
+	go svc.pauseWatcher()
+	return svc
 }
 
 // LookupRun tells the approval module which message started a run, so its
@@ -584,6 +586,9 @@ func randID() string {
 // exists in the state dir, from 10:00 to 12:00 every topic with "wordpress" in its
 // name is silent once the 5-hour window is at 50% or more.
 func (s *AgentService) paused(topic string) bool {
+	if s.pausedAll(topic) {
+		return true
+	}
 	if !strings.Contains(strings.ToLower(topic), "wordpress") {
 		return false
 	}
@@ -606,3 +611,39 @@ var (
 	wordpressFrom  = time.Date(2026, 12, 24, 10, 0, 0, 0, time.FixedZone("+05", 5*3600))
 	wordpressUntil = time.Date(2026, 12, 24, 12, 0, 0, 0, time.FixedZone("+05", 5*3600))
 )
+
+// pausedAll tells whether everything but the "Техничка" topic is held back: while
+// the state file pause-all holds a time in the future, nothing else runs.
+func (s *AgentService) pausedAll(topic string) bool {
+	if strings.EqualFold(topic, "Техничка") {
+		return false
+	}
+	b, err := os.ReadFile(filepath.Join(s.cfg.StateDir, "pause-all"))
+	if err != nil {
+		return false
+	}
+	until, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
+	return err == nil && time.Now().Before(until)
+}
+
+// pauseWatcher stops the runs that are still going when pause-all appears.
+func (s *AgentService) pauseWatcher() {
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
+		s.mu.Lock()
+		topics := make([]*topic, 0, len(s.topics))
+		for _, t := range s.topics {
+			topics = append(topics, t)
+		}
+		s.mu.Unlock()
+		for _, t := range topics {
+			if s.pausedAll(s.repo.TopicName(t.key)) {
+				s.Stop(t.key)
+			}
+		}
+	}
+}

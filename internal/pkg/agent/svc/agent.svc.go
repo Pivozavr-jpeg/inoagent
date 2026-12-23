@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -266,6 +267,10 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		defer func() { j.Done <- final }()
 	}
 	m := j.Msg
+	if s.paused(s.repo.TopicName(t.key)) {
+		s.msg.Reply(ctx, m, "⏸ Эта тема на паузе по просьбе Артёма, пока он не даст команду.")
+		return
+	}
 	// While the agent works the chat shows "Inoagent is typing…", like any
 	// member — no placeholder messages. It starts before the wait for a free
 	// slot, so a queued request looks just as alive.
@@ -573,4 +578,14 @@ func randID() string {
 	var b [12]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+// paused tells whether the topic is held back: while the file paused-wordpress
+// exists in the state dir, every topic with "wordpress" in its name is silent.
+func (s *AgentService) paused(topic string) bool {
+	if !strings.Contains(strings.ToLower(topic), "wordpress") {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.cfg.StateDir, "paused-wordpress"))
+	return err == nil
 }

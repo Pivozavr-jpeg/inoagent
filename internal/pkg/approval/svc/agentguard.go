@@ -18,9 +18,9 @@ const maxSubagents = 2
 const slowdownPercent = 60
 
 // slowdownOffUntil is when the temporary waiver of slowdownPercent ends
-// (Thursday 10:00 server time, +05): until then subagents run whatever the
+// (Thursday 12:00 server time, +05): until then subagents run whatever the
 // 5-hour window says, so every topic keeps working.
-var slowdownOffUntil = time.Date(2026, 12, 24, 10, 0, 0, 0, time.FixedZone("+05", 5*3600))
+var slowdownOffUntil = time.Date(2026, 12, 24, 12, 0, 0, 0, time.FixedZone("+05", 5*3600))
 
 // agentGuard limits subagents: at most maxSubagents at a time per run, none
 // started by a subagent, none once the 5-hour window is past slowdownPercent.

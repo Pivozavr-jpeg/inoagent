@@ -308,6 +308,10 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		t.mu.Unlock()
 	}()
 
+	// A grown conversation is squeezed after the answer, quietly and only when
+	// nobody is waiting, so a request never waits for the compaction.
+	defer s.compactAfter(t, m)
+
 	sessionID := ""
 	sess, ok := s.repo.Session(t.key)
 	if ok && time.Since(sess.Updated) < s.cfg.SessionIdle {
@@ -345,13 +349,6 @@ func (s *AgentService) process(t *topic, j ent.Job) {
 		s.maintain(runCtx, t, j, sessionID, topic, env)
 		return
 	}
-	if sessionID != "" && s.cfg.CompactAt > 0 && sess.Tokens >= s.cfg.CompactAt {
-		s.compact(runCtx, m, t.key, sessionID, env, true)
-		if cur, ok := s.repo.Session(t.key); ok {
-			sessionID = cur.ID
-		}
-	}
-
 	start := time.Now()
 	attached := s.describeAttachments(runCtx, append([]*telegram.Message{m}, j.Extra...)...)
 	where := ""
@@ -646,4 +643,19 @@ func (s *AgentService) pauseWatcher() {
 			}
 		}
 	}
+}
+
+// compactAfter compacts the topic's conversation once a run is over, if it has
+// outgrown CompactAt and no request is queued.
+func (s *AgentService) compactAfter(t *topic, m *telegram.Message) {
+	if s.cfg.CompactAt <= 0 || len(t.jobs) > 0 || s.ctx.Err() != nil {
+		return
+	}
+	sess, ok := s.repo.Session(t.key)
+	if !ok || sess.ID == "" || sess.Tokens < s.cfg.CompactAt {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, s.cfg.RunTimeout)
+	defer cancel()
+	s.compact(ctx, m, t.key, sess.ID, nil, true)
 }

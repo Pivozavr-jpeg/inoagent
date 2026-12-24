@@ -41,9 +41,6 @@ func (s *AgentService) compact(ctx context.Context, m *telegram.Message, key ent
 	if sess, ok := s.repo.Session(key); ok {
 		before = sess.Tokens
 	}
-	if auto {
-		s.msg.Reply(ctx, m, fmt.Sprintf("🗜 Разговор в теме разросся (~%s токенов), сжимаю, чтобы не жрать лимиты.", kilo(before)))
-	}
 	res, err := s.runner.Run(ctx, "/compact", sessionID, env, nil, nil)
 	if err != nil || res.IsError {
 		why := "ошибка"
@@ -54,6 +51,9 @@ func (s *AgentService) compact(ctx context.Context, m *telegram.Message, key ent
 			why = res.Text
 		}
 		s.log.Warn("compact failed", "err", why)
+		if auto {
+			return false
+		}
 		s.msg.Reply(ctx, m, "⚠️ Не вышло сжать: "+truncate(why, 300)+"\nМожно `/archive` (записать суть в заметку и начать заново) или `/reset`.")
 		return false
 	}

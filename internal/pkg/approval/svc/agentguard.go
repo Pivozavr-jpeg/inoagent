@@ -2,6 +2,7 @@ package svc
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +14,16 @@ import (
 // subagent rereads its whole context on each request, so a swarm burns the
 // subscription fast.
 const maxSubagents = 2
+
+// maxSubagentsFast is the cap in the topic that Artem opened up for speed
+// (see fastTopic): subagents run on Sonnet and the 5-hour threshold is ignored.
+const maxSubagentsFast = 15
+
+// fastTopic tells whether a topic name is the one with the raised cap.
+func fastTopic(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "bronda") && strings.Contains(n, "проверка правок")
+}
 
 // slowdownPercent is the 5-hour window usage from which new subagents are refused.
 const slowdownPercent = 60
@@ -33,12 +44,17 @@ func isAgentTool(tool string) bool { return tool == "Agent" || tool == "Task" }
 
 // start reserves a slot for a subagent call and returns "" or why it is refused.
 // Calls to other tools pass.
-func (g *agentGuard) start(runID string, in hookapi.Input, limits []claude.Limit) string {
+func (g *agentGuard) start(runID string, in hookapi.Input, limits []claude.Limit, fast bool) string {
 	if !isAgentTool(in.ToolName) {
 		return ""
 	}
 	if in.AgentID != "" {
 		return "Субагентам нельзя запускать других субагентов. Делай сам, по порядку."
+	}
+	max := maxSubagents
+	if fast {
+		max = maxSubagentsFast
+		limits = nil
 	}
 	for _, l := range limits {
 		if time.Now().Before(slowdownOffUntil) {
@@ -54,9 +70,9 @@ func (g *agentGuard) start(runID string, in hookapi.Input, limits []claude.Limit
 	if g.running == nil {
 		g.running = map[string]int{}
 	}
-	if g.running[runID] >= maxSubagents {
-		return fmt.Sprintf("Уже работает %d субагента — это максимум. Дождись их, потом запускай следующего; "+
-			"или раздели работу на меньшее число агентов.", maxSubagents)
+	if g.running[runID] >= max {
+		return fmt.Sprintf("Уже работает %d субагентов — это максимум. Дождись их, потом запускай следующих; "+
+			"или раздели работу на меньшее число агентов.", max)
 	}
 	g.running[runID]++
 	return ""

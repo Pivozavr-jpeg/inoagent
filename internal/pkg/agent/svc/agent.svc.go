@@ -94,6 +94,15 @@ func (s *AgentService) LookupRun(runID string) (*telegram.Message, bool) {
 	return v.(*telegram.Message), true
 }
 
+// RunTopicName is the name of the topic a run works in.
+func (s *AgentService) RunTopicName(runID string) string {
+	m, ok := s.LookupRun(runID)
+	if !ok {
+		return ""
+	}
+	return s.repo.TopicName(ent.KeyOf(m))
+}
+
 // SavedLimits is the subscription windows as of the last run.
 func (s *AgentService) SavedLimits() []claude.Limit { return s.repo.Limits() }
 

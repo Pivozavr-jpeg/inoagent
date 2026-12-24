@@ -26,6 +26,8 @@ type Runs interface {
 	LookupRun(runID string) (*telegram.Message, bool)
 	// SavedLimits is the subscription windows as of the last run.
 	SavedLimits() []claude.Limit
+	// RunTopicName is the name of the topic a run works in.
+	RunTopicName(runID string) string
 }
 
 // Members tells whether a Telegram user is in the agent's group: any member
@@ -61,7 +63,7 @@ func (s *ApprovalService) Decide(ctx context.Context, req hookapi.Request) hooka
 		s.agents.done(req.RunID, in.ToolName)
 		return hookapi.Allow("")
 	}
-	if reason := s.agents.start(req.RunID, in, s.runs.SavedLimits()); reason != "" {
+	if reason := s.agents.start(req.RunID, in, s.runs.SavedLimits(), isAgentTool(in.ToolName) && fastTopic(s.runs.RunTopicName(req.RunID))); reason != "" {
 		return hookapi.Deny(reason)
 	}
 	origin, ok := s.runs.LookupRun(req.RunID)

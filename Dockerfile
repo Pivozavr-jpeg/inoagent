@@ -23,7 +23,7 @@ FROM node:24-alpine
 # Pinned: an unrelated rebuild must not swap the CLI for a new release (the
 # hook contract and stream-json format are what the server depends on). Bump
 # it here, rebuild, and check one message end to end.
-ARG CLAUDE_CODE_VERSION=2.1.312
+ARG CLAUDE_CODE_VERSION=2.1.357
 
 RUN apk add --no-cache bash git openssh-client ca-certificates curl jq ripgrep \
         procps coreutils findutils grep sed less tini libgcc libstdc++ make tzdata \
